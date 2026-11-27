@@ -1,4 +1,4 @@
-# PDF Question Answering (RAG)
+# ContextIQ | Multi-Document Knowledge Assistant
 
 ![Python](https://img.shields.io/badge/Python-3.12-blue?logo=python&logoColor=white)
 ![LangChain](https://img.shields.io/badge/LangChain-RAG-1C3C3C)
