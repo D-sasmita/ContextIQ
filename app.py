@@ -11,7 +11,6 @@ from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.vectorstores import FAISS
 from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.runnables import RunnablePassthrough
 from langchain_core.output_parsers import StrOutputParser
 
 PROMPT_TEXT = """You are a helpful assistant that answers questions using only the provided context, which may come from one or more PDF documents.
@@ -83,17 +82,18 @@ def create_rag_chain(vector_store, num_files=1):
     prompt_template = ChatPromptTemplate.from_template(PROMPT_TEXT)
 
     answer_chain = prompt_template | llm | StrOutputParser()
+    return retriever, answer_chain
 
-    chain = (
-        {"context": retriever | format_docs, "question": RunnablePassthrough()}
-        | answer_chain
-    )
-    return chain, retriever, answer_chain
+
+def display_page(doc):
+    """PyPDFLoader counts pages from 0. Show page numbers starting from 1."""
+    page = doc.metadata.get("page")
+    return page + 1 if isinstance(page, int) else "unknown"
 
 
 def format_docs(docs):
     return "\n\n".join(
-        f"[Source: {doc.metadata.get('source', 'document')}, page {doc.metadata.get('page')}]\n{doc.page_content}"
+        f"[Source: {doc.metadata.get('source', 'document')}, page {display_page(doc)}]\n{doc.page_content}"
         for doc in docs
     )
 
@@ -113,16 +113,15 @@ def build_broad_context(all_chunks, chunks_per_doc=4):
     return selected
 
 
-def answer_question(chain, retriever, answer_chain, all_chunks, question):
+def answer_question(retriever, answer_chain, all_chunks, question):
+    # Pick the chunks once, then reuse the same chunks for the prompt and for the source list.
     if is_broad_query(question):
-        selected_docs = build_broad_context(all_chunks)
-        context = format_docs(selected_docs)
-        answer = answer_chain.invoke({"context": context, "question": question})
-        return answer, selected_docs
+        docs = build_broad_context(all_chunks)
     else:
-        answer = chain.invoke(question)
-        sources = retriever.invoke(question)
-        return answer, sources
+        docs = retriever.invoke(question)
+    context = format_docs(docs)
+    answer = answer_chain.invoke({"context": context, "question": question})
+    return answer, docs
 
 
 def classify_llm_error(e: Exception) -> str:
@@ -138,7 +137,7 @@ def classify_llm_error(e: Exception) -> str:
 
 
 def reset_session():
-    for key in ("rag_chain", "retriever", "answer_chain", "all_chunks", "pdf_processed",
+    for key in ("retriever", "answer_chain", "all_chunks", "pdf_processed",
                 "file_names", "num_pages", "num_chunks", "chat_history", "pending_question"):
         st.session_state.pop(key, None)
 
@@ -301,11 +300,10 @@ if not st.session_state.pdf_processed:
                 time.sleep(0.2)
 
                 st.write("\U0001F517 Building retriever and RAG chain...")
-                chain, retriever, answer_chain = create_rag_chain(vector_store, num_files=len(uploaded_files))
+                retriever, answer_chain = create_rag_chain(vector_store, num_files=len(uploaded_files))
 
                 status_box.update(label="PDFs ready \u2705", state="complete", expanded=False)
 
-            st.session_state.rag_chain = chain
             st.session_state.retriever = retriever
             st.session_state.answer_chain = answer_chain
             st.session_state.all_chunks = chunks
@@ -360,14 +358,14 @@ else:
             with st.spinner("Searching the document and generating an answer..."):
                 try:
                     answer, sources = answer_question(
-                        st.session_state.rag_chain, st.session_state.retriever,
-                        st.session_state.answer_chain, st.session_state.all_chunks, q
+                        st.session_state.retriever, st.session_state.answer_chain,
+                        st.session_state.all_chunks, q
                     )
                     st.write(answer)
                     with st.expander(f"\U0001F4CE Show {len(sources)} retrieved source chunk(s)"):
                         for i, doc in enumerate(sources):
                             src = doc.metadata.get("source", "document")
-                            st.markdown(f"**Chunk {i + 1}** \u00b7 {src} \u00b7 page {doc.metadata.get('page')}")
+                            st.markdown(f"**Chunk {i + 1}** \u00b7 {src} \u00b7 page {display_page(doc)}")
                             st.caption(doc.page_content[:500])
                     st.session_state.chat_history.append(
                         {"question": q, "answer": answer, "sources": sources}
@@ -395,7 +393,7 @@ else:
                 with st.expander(f"\U0001F4CE Show {len(turn['sources'])} retrieved source chunk(s)"):
                     for i, doc in enumerate(turn["sources"]):
                         src = doc.metadata.get("source", "document")
-                        st.markdown(f"**Chunk {i + 1}** \u00b7 {src} \u00b7 page {doc.metadata.get('page')}")
+                        st.markdown(f"**Chunk {i + 1}** \u00b7 {src} \u00b7 page {display_page(doc)}")
                         st.caption(doc.page_content[:500])
 
     if st.session_state.pending_question:
