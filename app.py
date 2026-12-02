@@ -3,6 +3,7 @@ load_dotenv()
 
 import os
 import time
+import groq
 import streamlit as st
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -125,13 +126,14 @@ def answer_question(chain, retriever, answer_chain, all_chunks, question):
 
 
 def classify_llm_error(e: Exception) -> str:
-    msg = str(e).lower()
-    if "401" in msg or "invalid" in msg or "authentication" in msg or "api key" in msg:
+    if isinstance(e, groq.AuthenticationError):
         return "Invalid or expired API key. Check your GROQ_API_KEY in .env and restart the app."
-    if "429" in msg or "rate limit" in msg:
+    if isinstance(e, groq.RateLimitError):
         return "Rate limit reached on the Groq API. Wait a moment and try again."
-    if "timeout" in msg or "timed out" in msg:
+    if isinstance(e, groq.APITimeoutError):
         return "The request timed out. Check your connection and try again."
+    if getattr(e, "status_code", None) == 413:
+        return "The request was too large for the model's token limit. Ask a more specific question or upload fewer PDFs."
     return f"Something went wrong generating the answer: {e}"
 
 
@@ -407,5 +409,3 @@ else:
             st.warning("Please enter a question before submitting.")
         else:
             handle_question(typed_question)
-
-
