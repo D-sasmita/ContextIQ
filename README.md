@@ -1,4 +1,4 @@
-# ContextIQ | Multi-Document Knowledge Assistant
+# ContextIQ | AI Research Assistant 
 
 ![Python](https://img.shields.io/badge/Python-3.12-blue?logo=python&logoColor=white)
 ![LangChain](https://img.shields.io/badge/LangChain-RAG-1C3C3C)
@@ -6,7 +6,7 @@
 ![FAISS](https://img.shields.io/badge/FAISS-Vector%20Search-orange)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-Ask questions about one or more PDFs and get answers grounded in their actual content — not guesses. Built as a learning project to understand Retrieval-Augmented Generation end to end, from a bare Colab notebook to a deployed multi-document chat app.
+AI Research Assistant · Explore research papers, retrieve evidence, and get document-grounded answers.
 
 **🔗 Live demo:** https://pdf-app-langchain-ixvw2omx7spihzzmqtpp9q.streamlit.app/
 
