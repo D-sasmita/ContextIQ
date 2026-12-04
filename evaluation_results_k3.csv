@@ -1,0 +1,52 @@
+id,category,question,reference_answer,generated_answer,expected_pages,retrieved_pages,retrieval_hit,page_coverage,answerable,answer_correct,source_correct
+1,Research Objective,What is the main objective of DrivingForward?,"DrivingForward aims to achieve real-time, generalizable 3D driving scene reconstruction from sparse, flexible surround-view camera inputs using feed-forward Gaussian Splatting.",The main objective of DrivingForward is to provide **real‑time 3D scene reconstruction for driving scenes** so that it can support online downstream tasks.,"1, 2","1, 3, 10",True,0.5,True,,
+2,Dataset,Which dataset was used to evaluate DrivingForward?,The nuScenes dataset was used for the experiments.,The information was not found in the document(s).,5,"10, 3, 1",False,0.0,True,,
+3,Dataset,"How many scenes, keyframes, and cameras are included in the nuScenes dataset description?","The dataset contains 1,000 driving scenes, approximately 40,000 keyframes, and images captured using 6 vehicle-mounted cameras. Each scene lasts approximately 20 seconds.","The nuScenes dataset contains:
+
+- **1,000 scenes**  
+- **~40,000 keyframes**  
+- **6 vehicle‑mounted cameras**",5,"13, 5, 10",True,1.0,True,,
+4,Architecture,What are the three main networks in DrivingForward?,"The three networks are the pose network, depth network, and Gaussian network.","The three main networks in DrivingForward are:
+
+1. **Pose network** – predicts vehicle motion.  
+2. **Depth network** – estimates scale‑aware depth.  
+3. **Gaussian network** – predicts the Gaussian primitive parameters.","1, 3","3, 1",True,1.0,True,,
+5,Architecture,What is the role of the pose network?,"The pose network predicts vehicle motion between frames, which is used to estimate camera motion during training.","The pose network predicts the camera pose (extrinsics) for each input image. It is used in the self‑supervised training pipeline to provide the camera motion needed for the photometric loss, and it allows the method to avoid requiring ground‑truth world‑to‑camera extrinsics during training.","3, 4","2, 7, 4",True,0.5,True,,
+6,Architecture,What does the depth network predict?,The depth network estimates a dense depth map for each input image.,"The depth network predicts a dense depth map for each input image, providing real‑scale depth estimates that are consistent across multiple frames.","3, 4","5, 2, 1",False,0.0,True,,
+7,Architecture,Which Gaussian parameters are predicted by the Gaussian network?,"The Gaussian network predicts scaling factor, rotation quaternion, opacity, and color represented by spherical harmonics coefficients.","The Gaussian network predicts all of the Gaussian primitive parameters **except the mean position** (µ).  
+Specifically, it outputs:
+
+* the **covariance** (i.e., the scaling factors s ∈ ℝ³⁺ and the rotation quaternion r ∈ ℝ⁴ that together form Σ),  
+* the **opacity** α ∈ [0, 1], and  
+* the **color** c ∈ ℝᵏ represented by k‑degree spherical harmonics.","4, 5","4, 5, 2",True,1.0,True,,
+8,Methodology,How does DrivingForward learn depth without ground-truth depth labels?,"It uses self-supervised photometric losses based on reconstructing target images from source images. It uses temporal, spatial, and spatial-temporal contexts to learn scale-aware depth without ground-truth depth or world-to-camera extrinsics.","DrivingForward learns depth in a self‑supervised way.  
+During training it feeds the model multi‑frame surround‑view images from the vehicle’s sparse camera rig. A pose network predicts the relative camera motion between consecutive frames, while a depth network predicts a depth map for each input image. By jointly learning the pose and depth, the network can enforce consistency across the multi‑frame views, allowing it to recover scale‑aware depth without ever using ground‑truth depth labels or camera extrinsics.","3, 4","1, 4",True,0.5,True,,
+9,Methodology,"What are temporal, spatial, and spatial-temporal contexts?",Temporal contexts use images from the same camera at different timesteps. Spatial contexts use images from adjacent cameras at the same timestep. Spatial-temporal contexts combine adjacent cameras and different timesteps.,"**Temporal contexts** – images captured by the same camera at different time steps.  
+**Spatial contexts** – images captured by adjacent cameras at the same time step.  
+**Spatial‑temporal contexts** – images captured by adjacent cameras at different time steps.",4,"9, 4, 10",True,1.0,True,,
+10,Methodology,Which networks are used during inference?,The depth network and Gaussian network are used during inference. The pose network is not required.,The inference stage uses the **depth network** and the **Gaussian network** for feed‑forward reconstruction.,"3, 5","3, 5, 1",True,1.0,True,,
+11,Methodology,How are Gaussian primitive positions obtained?,Each pixel is assigned to a Gaussian primitive. Its position is obtained by unprojecting the estimated scale-aware depth using camera intrinsics and camera-to-vehicle transformations.,The positions (µ) of the Gaussian primitives are obtained through **scale‑aware localization**.,"3, 4","4, 11, 8",True,0.5,True,,
+12,Training,What loss functions are used for Gaussian rendering?,The rendering loss is a weighted combination of L2 loss and LPIPS loss. The coefficients are beta = 1 and gamma = 0.05.,"The Gaussian rendering is supervised with a linear combination of two losses:
+
+1. **L2 loss** (pixel‑wise mean‑squared error)  
+2. **LPIPS loss** (perceptual similarity metric)
+
+The rendering loss is defined as  
+
+\[
+L_{\text{render}} = \beta \, L_{\text{L2}} + \gamma \, L_{\text{LPIPS}},
+\]
+
+with \(\beta = 1\) and \(\gamma = 0.05\).",5,"5, 11, 2",True,1.0,True,,
+13,Training,What is the overall loss function of DrivingForward?,"The overall loss is L = Lloc + lambda_render * Lrender, combining scale-aware localization loss and rendering loss.",The information was not found in the document(s).,5,"3, 10, 2",False,0.0,True,,
+14,Implementation,Which network architectures are used as encoders in the implementation?,ResNet-18 is used as the encoder for both the depth network and pose network. A U-Net encoder is used for the Gaussian network.,"The implementation uses **ResNet‑18** as the encoder for both the depth network and the pose network, and a **U‑Net** encoder for the Gaussian network.",5,"5, 7",True,1.0,True,,
+15,Training,"What optimizer, learning rate, batch size, and number of training epochs were used?","The authors use the Adam optimizer with a learning rate of 1 × 10^-4, a batch size of 1 containing 6 surround-view images, and train the model for 10 epochs.",The information was not found in the document(s).,5,"10, 6",False,0.0,True,,
+16,Experiments,How was the nuScenes dataset divided for training and validation?,The default split uses 700 scenes for training and 150 scenes for validation.,The nuScenes dataset was split into 700 scenes for training and 150 scenes for validation.,"5, 10","13, 10, 8",True,0.5,True,,
+17,Experiments,Which metrics were used to evaluate reconstruction quality?,"The evaluation metrics are PSNR, SSIM, and LPIPS.",The information was not found in the document(s).,"5, 6","6, 2, 7",True,0.5,True,,
+18,Experiments,"What PSNR, SSIM, and LPIPS values did DrivingForward achieve in multi-frame mode at 352 × 640 resolution?","DrivingForward achieved PSNR of 26.06, SSIM of 0.781, and LPIPS of 0.215 in multi-frame mode.","The DrivingForward method achieved the following metrics in multi‑frame (MF) mode at a resolution of **352 × 640**:
+
+- **PSNR:** **26.06**  
+- **SSIM:** **0.781**  
+- **LPIPS:** **0.215**",6,"10, 11, 6",True,1.0,True,,
+19,Ablation,What happened when scale-aware localization was removed from the model?,"Replacing scale-aware localization with monocular depth estimation caused a significant performance drop. PSNR decreased from 21.67 to 11.96, SSIM from 0.727 to 0.466, and LPIPS increased from 0.259 to 0.772.","When scale‑aware localization was removed (replaced with a monocular depth estimator), the model suffered a large drop in performance. The monocular depth maps were scale‑ambiguous and inconsistent across different views, leading to noticeably worse results.",7,"3, 7, 4",True,1.0,True,,
+20,Unanswerable,How many trainable parameters does the complete DrivingForward model contain?,The paper does not specify the total number of trainable parameters.,The information was not found in the document(s).,,"3, 10",,,False,,
