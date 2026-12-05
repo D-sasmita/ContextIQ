@@ -1,6 +1,8 @@
 
 import os
 import csv
+import time
+import pandas as pd
 from dotenv import load_dotenv
 
 from langchain_community.document_loaders import PyPDFLoader
@@ -22,7 +24,7 @@ from evaluation_dataset import EVALUATION_DATASET
 load_dotenv()
 
 PDF_PATH = "DrivingForward.pdf"
-OUTPUT_FILE = "evaluation_results_hybrid.csv"
+OUTPUT_FILE = "evaluation_results_prompt_v2.csv"
 
 EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 LLM_MODEL = "openai/gpt-oss-20b"
@@ -32,8 +34,16 @@ RETRIEVER_K = 5
 # Reciprocal Rank Fusion parameter
 RRF_K = 60
 
-# Run complete evaluation
-RUN_FULL_EVALUATION = True
+# Evaluation settings
+RUN_FULL_EVALUATION = False
+RETRY_FAILED_ONLY = True
+
+# Retry settings
+MAX_RETRY_ATTEMPTS = 3
+RETRY_WAIT_SECONDS = 65
+
+# Enable only when you want retrieval/extraction diagnostics
+RUN_DEBUG_CHECKS = False
 
 
 # ============================================================
@@ -41,28 +51,52 @@ RUN_FULL_EVALUATION = True
 # ============================================================
 
 PROMPT_TEXT = """
-You are a helpful assistant that answers questions using only the
-provided context, which may come from one or more PDF documents.
+You are an academic research assistant. Answer questions using only
+the information provided in the retrieved context.
 
-Instructions:
-- Answer using only the information in the context below.
-- Do not use outside knowledge or make up information.
-- If context is drawn from multiple chunks, synthesize the
-  information when relevant.
-- Answer all parts of the question.
-- Include important numerical values, equations, and technical details
-  when they are available in the context.
-- Preserve technical distinctions made in the paper.
-- If the answer is not present in the context, clearly say:
+GROUNDING RULES:
+- Use only facts explicitly supported by the retrieved context.
+- Do not use outside knowledge, assumptions, or unsupported interpretations.
+- Do not invent missing values, explanations, or technical details.
+- If the context does not contain enough information, clearly state
+  what is missing.
+- If the answer is not found at all, respond:
   "The information was not found in the document(s)."
 
-Context:
+TECHNICAL ACCURACY:
+- Preserve the exact terminology used in the paper.
+- Distinguish clearly between training and inference procedures.
+- Preserve distinctions between different models, networks,
+  coordinate systems, transformations, and loss functions.
+- Do not treat related technical terms as interchangeable.
+- Do not claim that a component is used during inference unless
+  the context explicitly supports that claim.
+
+COMPLETENESS:
+- Answer every part of the question.
+- When asked for a list, include every relevant item found in the context.
+- When asked for metrics or numerical results, include all relevant
+  values and their corresponding names.
+- When asked for comparisons or ablation results, include the
+  relevant before-and-after values when available.
+- Include equations, coefficients, units, model names, and dataset
+  details when relevant to the question.
+- Do not omit important details that directly answer the question.
+
+ANSWER QUALITY:
+- Start with a direct answer.
+- Use bullet points or tables when they improve clarity.
+- Keep explanations focused on the question.
+- Do not add unnecessary background information.
+- Do not repeat the same information.
+
+RETRIEVED CONTEXT:
 {context}
 
-Question:
+QUESTION:
 {question}
 
-Answer:
+ANSWER:
 """
 
 
@@ -470,6 +504,170 @@ def evaluate_questions(retriever, answer_chain):
 
 
 # ============================================================
+# RETRY QUESTIONS THAT FAILED DURING THE PREVIOUS EVALUATION
+# ============================================================
+
+def retry_failed_questions(retriever, answer_chain):
+
+    """
+    Read the existing evaluation CSV, retry rows whose generated_answer
+    starts with ERROR:, and update only those rows.
+
+    Existing manual labels such as answer_correct and source_correct
+    are preserved.
+    """
+
+    if not os.path.exists(OUTPUT_FILE):
+        raise FileNotFoundError(
+            f"{OUTPUT_FILE} was not found. "
+            "Run the full evaluation first."
+        )
+
+    df = pd.read_csv(OUTPUT_FILE)
+
+    if "generated_answer" not in df.columns:
+        raise ValueError(
+            f"{OUTPUT_FILE} does not contain a generated_answer column."
+        )
+
+    failed_rows = df[
+        df["generated_answer"]
+        .fillna("")
+        .astype(str)
+        .str.startswith("ERROR:")
+    ]
+
+    if failed_rows.empty:
+        print("\nNo failed questions found. Nothing to retry.")
+        return
+
+    print(
+        f"\nFound {len(failed_rows)} failed question(s) "
+        f"in {OUTPUT_FILE}."
+    )
+
+    for row_index in failed_rows.index:
+
+        question_id = int(df.at[row_index, "id"])
+
+        item = next(
+            (
+                question_item
+                for question_item in EVALUATION_DATASET
+                if int(question_item["id"]) == question_id
+            ),
+            None
+        )
+
+        if item is None:
+            print(
+                f"Question {question_id} is not present in "
+                "EVALUATION_DATASET. Skipping."
+            )
+            continue
+
+        question = item["question"]
+
+        print("\n" + "=" * 60)
+        print(f"Retrying Question {question_id}")
+        print("=" * 60)
+        print(f"Question: {question}")
+
+        succeeded = False
+
+        for attempt in range(1, MAX_RETRY_ATTEMPTS + 1):
+
+            try:
+
+                # Retrieve context again for this question
+                docs = retriever.invoke(question)
+                context = format_docs(docs)
+
+                # Generate the answer
+                answer = answer_chain.invoke({
+                    "context": context,
+                    "question": question
+                })
+
+                # Recalculate retrieval information
+                retrieved_pages = get_retrieved_pages(docs)
+                expected_pages = item.get("expected_pages", []) or []
+
+                if expected_pages:
+
+                    matched_pages = (
+                        set(expected_pages).intersection(retrieved_pages)
+                    )
+
+                    retrieval_hit = bool(matched_pages)
+
+                    page_coverage = (
+                        len(matched_pages) / len(set(expected_pages))
+                    )
+
+                else:
+
+                    retrieval_hit = ""
+                    page_coverage = ""
+
+                # Update only the failed row.
+                # Existing manual evaluation labels remain unchanged.
+                df.at[row_index, "generated_answer"] = answer
+
+                df.at[row_index, "retrieved_pages"] = ", ".join(
+                    map(str, retrieved_pages)
+                )
+
+                df.at[row_index, "retrieval_hit"] = retrieval_hit
+                df.at[row_index, "page_coverage"] = page_coverage
+
+                print(f"Question {question_id} succeeded.")
+                print(f"Retrieved pages: {retrieved_pages}")
+                print(f"Answer: {answer[:500]}")
+
+                succeeded = True
+                break
+
+            except Exception as error:
+
+                print(
+                    f"Attempt {attempt}/{MAX_RETRY_ATTEMPTS} failed "
+                    f"for Question {question_id}: {error}"
+                )
+
+                if attempt < MAX_RETRY_ATTEMPTS:
+
+                    print(
+                        f"Waiting {RETRY_WAIT_SECONDS} seconds "
+                        "before retrying..."
+                    )
+
+                    time.sleep(RETRY_WAIT_SECONDS)
+
+        if not succeeded:
+
+            print(
+                f"Question {question_id} could not be completed. "
+                "The original error entry remains in the CSV."
+            )
+
+    # Save all rows, including existing manual labels
+    df.to_csv(OUTPUT_FILE, index=False)
+
+    remaining_failures = (
+        df["generated_answer"]
+        .fillna("")
+        .astype(str)
+        .str.startswith("ERROR:")
+        .sum()
+    )
+
+    print("\nRetry process completed.")
+    print(f"Updated results saved to: {OUTPUT_FILE}")
+    print(f"Failed questions remaining: {remaining_failures}")
+
+
+# ============================================================
 # SAVE RESULTS TO CSV
 # ============================================================
 
@@ -520,49 +718,49 @@ def main():
 
     print("Starting HYBRID RAG evaluation...")
 
-    # Step 1: Load and split PDF
+    # Load and split the PDF
     chunks = load_and_split_pdf(PDF_PATH)
 
-    # Step 2: Inspect page 5 extraction
-    inspect_page_chunks(chunks, 5)
-
-    # Step 3: Create hybrid pipeline
+    # Create hybrid retrieval pipeline
     retriever, answer_chain = create_rag_pipeline(chunks)
 
-    # Step 4: Search original chunks using keywords
-    search_chunks_by_keyword(
-        chunks,
-        [
-            "nuScenes",
-            "Lloc",
-            "render",
-            "Adam",
-            "optimizer",
-            "learning rate"
-        ]
-    )
+    # Optional diagnostics. These do not call the LLM.
+    if RUN_DEBUG_CHECKS:
 
-    # Step 5: Debug hybrid retrieval for Q2
-    debug_retrieval(
-        retriever,
-        "Which dataset was used to evaluate DrivingForward?"
-    )
+        inspect_page_chunks(chunks, 5)
 
-    # Step 6: Debug hybrid retrieval for Q13
-    debug_retrieval(
-        retriever,
-        "What is the overall loss function of DrivingForward?"
-    )
-
-    # Step 7: Run full benchmark
-    if RUN_FULL_EVALUATION:
-
-        results = evaluate_questions(
-            retriever,
-            answer_chain
+        search_chunks_by_keyword(
+            chunks,
+            [
+                "nuScenes",
+                "Lloc",
+                "render",
+                "Adam",
+                "optimizer",
+                "learning rate"
+            ]
         )
 
-        # Step 8: Save results
+        debug_retrieval(
+            retriever,
+            "Which dataset was used to evaluate DrivingForward?"
+        )
+
+        debug_retrieval(
+            retriever,
+            "What is the overall loss function of DrivingForward?"
+        )
+
+    # Current task: retry only failed rows in the existing CSV
+    if RETRY_FAILED_ONLY:
+
+        retry_failed_questions(retriever, answer_chain)
+
+    # Run the full benchmark only when explicitly selected
+    elif RUN_FULL_EVALUATION:
+
+        results = evaluate_questions(retriever, answer_chain)
+
         save_results(results)
 
         print("\nHybrid evaluation completed.")
@@ -571,7 +769,10 @@ def main():
 
     else:
 
-        print("\nDebugging completed. Full evaluation skipped.")
+        print(
+            "\nNo evaluation mode selected. "
+            "Set RETRY_FAILED_ONLY or RUN_FULL_EVALUATION to True."
+        )
 
 
 # ============================================================

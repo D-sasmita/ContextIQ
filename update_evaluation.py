@@ -1,15 +1,17 @@
 import pandas as pd
 
-# Load your existing evaluation results
-df = pd.read_csv("evaluation_results_hybrid.csv")
+# Load revised prompt evaluation results
+#df = pd.read_csv("evaluation_results_prompt_v1.csv")
+df = pd.read_csv("evaluation_results_prompt_v2.csv")
 
 # Manual evaluation labels
+# Format: question_id: (answer_correct, source_correct)
 labels = {
-    1: (False, True),
+    1: (True, True),
     2: (True, True),
     3: (True, True),
     4: (True, True),
-    5: (False, False),
+    5: (False, True),
     6: (True, True),
     7: (True, True),
     8: (False, False),
@@ -27,17 +29,23 @@ labels = {
     20: (True, True)
 }
 
-# Update the two columns using question IDs
-df["answer_correct"] = df["id"].map(
-    lambda x: labels[int(x)][0]
+# Check that every question has an evaluation label
+missing_ids = set(df["id"].astype(int)) - set(labels.keys())
+
+if missing_ids:
+    raise ValueError(f"Missing evaluation labels for questions: {missing_ids}")
+
+# Update evaluation columns
+df["answer_correct"] = df["id"].astype(int).map(
+    lambda x: labels[x][0]
 )
 
-df["source_correct"] = df["id"].map(
-    lambda x: labels[int(x)][1]
+df["source_correct"] = df["id"].astype(int).map(
+    lambda x: labels[x][1]
 )
 
-# Save the updated CSV
-df.to_csv("evaluation_results_hybrid.csv", index=False)
+# Save separately to preserve the original baseline
+df.to_csv("evaluation_results_prompt_v1.csv", index=False)
 
-print("Evaluation labels updated successfully!")
+print("Prompt v1 evaluation labels updated successfully!")
 print(df[["id", "answer_correct", "source_correct"]])
