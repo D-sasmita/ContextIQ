@@ -21,7 +21,7 @@ The project explores retrieval quality, prompt design, and answer accuracy throu
 - **Multi-PDF Upload:** Upload multiple research papers and query their content.
 - **Document-Grounded Answers:** Generate responses using retrieved document content.
 - **Source Attribution:** Display source filenames and page numbers for retrieved information.
-- **Multi-Turn Chat Interface:** Maintain conversation history within the application session.
+- **Session-Based Chat History:** Display previous questions and answers within the current application session.
 - **Broad Query Handling:** Handle summary and overview questions by collecting representative content from uploaded documents.
 - **Adaptive Retrieval:** Adjust retrieval breadth based on the number of uploaded documents.
 - **Context-Aware Prompting:** Apply grounding, completeness, and technical accuracy instructions to generated answers.
