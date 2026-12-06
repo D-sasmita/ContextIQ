@@ -1,5 +1,6 @@
 # ContextIQ | AI Research Assistant 
 
+
 ![Python](https://img.shields.io/badge/Python-3.12-blue?logo=python&logoColor=white)
 ![LangChain](https://img.shields.io/badge/LangChain-RAG-1C3C3C)
 ![Streamlit](https://img.shields.io/badge/Streamlit-App-FF4B4B?logo=streamlit&logoColor=white)
@@ -7,6 +8,7 @@
 ![License](https://img.shields.io/badge/License-MIT-green)
 
 AI Research Assistant · Explore research papers, retrieve evidence, and get document-grounded answers.
+ Explore research papers, retrieve evidence, and get document-grounded answers..
 
 **🔗 Live demo:** https://pdf-app-langchain-ixvw2omx7spihzzmqtpp9q.streamlit.app/
 
@@ -89,21 +91,7 @@ Open `http://localhost:8501`, upload one or more PDFs, and start asking question
 3. Ask: *"What is the capital of France?"* → correctly returns "information not found in the document(s)"
 4. Upload a second PDF and ask a question spanning both, e.g. *"Compare the assumptions made in each document"*
 
-## Limitations
 
-- Works only with text-based PDFs — scanned/image-only PDFs aren't supported (no OCR)
-- Retrieval is similarity-based, not exhaustive — with several large documents loaded together, less-relevant documents can still be under-represented in specific-fact answers
-- No persistent storage — chat history and the vector index reset when the app restarts
-- Embedding and retrieval happen in-memory; not designed for very large document collections
-
-## Future Improvements
-
-- OCR support for scanned PDFs (e.g. via `pytesseract`)
-- Persistent vector store (e.g. Chroma with disk storage) instead of in-memory FAISS
-- Per-document filtered retrieval to guarantee every loaded PDF contributes to broad/cross-document answers
-- Conversation memory so follow-up questions can reference earlier turns implicitly
-- Streaming responses instead of waiting for the full answer
-- Automated tests for the chunking, retrieval, and error-handling logic
 
 ## License
 
